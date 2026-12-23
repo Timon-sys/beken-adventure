@@ -1,0 +1,8 @@
+# builds from your own dump: contain vendor code, your login and your camera identity
+*_full.bin
+LOGIN.txt
+my_cam*/
+flash_full.bin*
+
+__pycache__/
+.pio/

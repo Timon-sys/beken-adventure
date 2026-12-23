@@ -1,0 +1,653 @@
+{
+ "patches": [
+  {
+   "what_it_changes": "I2C1: serialized native read/write callbacks (same vendor ABI)",
+   "logical_addr": "0x176f8c",
+   "flash_offset": "0x18e684",
+   "sector_files": [
+    "lite_18e000.bin"
+   ],
+   "original_bytes": "0dbf080071be0800",
+   "new_bytes": "79b7170051b81700"
+  },
+  {
+   "what_it_changes": "I2C1: read timeout and safe buffer retirement",
+   "logical_addr": "0x8bf7e",
+   "flash_offset": "0x94b74",
+   "sector_files": [
+    "lite_094000.bin"
+   ],
+   "original_bytes": "0023a372e07a",
+   "new_bytes": "0120eff094fc"
+  },
+  {
+   "what_it_changes": "I2C1: write timeout and safe buffer retirement",
+   "logical_addr": "0x8beea",
+   "flash_offset": "0x94ad8",
+   "sector_files": [
+    "lite_094000.bin"
+   ],
+   "original_bytes": "0023a3726088",
+   "new_bytes": "0020eff0defc"
+  },
+  {
+   "what_it_changes": "I2C1: ignore late IRQ after buffer retired",
+   "logical_addr": "0x8c1cc",
+   "flash_offset": "0x94de8",
+   "sector_files": [
+    "lite_094000.bin"
+   ],
+   "original_bytes": "f1bf0800",
+   "new_bytes": "25b91700"
+  },
+  {
+   "what_it_changes": "sensor probe: compare full 32-bit start tick, not its low byte",
+   "logical_addr": "0xc4a68",
+   "flash_offset": "0xd0f0e",
+   "sector_files": [
+    "lite_0d0000.bin"
+   ],
+   "original_bytes": "1b061b0e",
+   "new_bytes": "c046c046"
+  },
+  {
+   "what_it_changes": "sensor probe: report unknown and return instead of rebooting the SoC",
+   "logical_addr": "0xc4a7e",
+   "flash_offset": "0xd0f24",
+   "sector_files": [
+    "lite_0d0000.bin"
+   ],
+   "original_bytes": "d9f71dfc7ee6",
+   "new_bytes": "0022aa71c046"
+  },
+  {
+   "what_it_changes": "GC0329 init: failed register write exits table instead of rebooting",
+   "logical_addr": "0xc5034",
+   "flash_offset": "0xd1536",
+   "sector_files": [
+    "lite_0d1000.bin"
+   ],
+   "original_bytes": "26 bytes, starts 002801d0d9f740f9",
+   "new_bytes": "26 bytes, starts 002803d10235ae42"
+  },
+  {
+   "what_it_changes": "journal: reserve unused partition 2, two erased OTA-tail sectors",
+   "logical_addr": "0x153fe4",
+   "flash_offset": "0x1693e2",
+   "sector_files": [
+    "lite_169000.bin"
+   ],
+   "original_bytes": "20 bytes, starts 0000000000000000",
+   "new_bytes": "20 bytes, starts 0000000060791800"
+  },
+  {
+   "what_it_changes": "watchdog: ConnHB timeout 10000 ms -> 0x7FFFFFFF",
+   "logical_addr": "0x2af60",
+   "flash_offset": "0x2da56",
+   "sector_files": [
+    "lite_02d000.bin"
+   ],
+   "original_bytes": "10270000",
+   "new_bytes": "ffffff7f"
+  },
+  {
+   "what_it_changes": "watchdog: conn_logic_poll 'bhs alive' -> 'b alive' (never tear down)",
+   "logical_addr": "0x2ade4",
+   "flash_offset": "0x2d8c2",
+   "sector_files": [
+    "lite_02d000.bin"
+   ],
+   "original_bytes": "5000002a",
+   "new_bytes": "500000ea"
+  },
+  {
+   "what_it_changes": "motion: is_need_mov_detecte() call in capture loop -> movs r0,#0",
+   "logical_addr": "0x7d7d4",
+   "flash_offset": "0x85550",
+   "sector_files": [
+    "lite_085000.bin"
+   ],
+   "original_bytes": "fbf7f8fd",
+   "new_bytes": "0020c046"
+  },
+  {
+   "what_it_changes": "motion: jpegdec_start (FUN_00080330) -> bx lr",
+   "logical_addr": "0x80330",
+   "flash_offset": "0x88362",
+   "sector_files": [
+    "lite_088000.bin"
+   ],
+   "original_bytes": "10b5",
+   "new_bytes": "7047"
+  },
+  {
+   "what_it_changes": "send gate: is_jpegdec_start() in media_out -> movs r0,#0 (always send)",
+   "logical_addr": "0x7d4d6",
+   "flash_offset": "0x85222",
+   "sector_files": [
+    "lite_085000.bin"
+   ],
+   "original_bytes": "02f04bff",
+   "new_bytes": "0020c046"
+  },
+  {
+   "what_it_changes": "cloud storage: media_out 'beq pprpc_path' -> 'b pprpc_path' (skip CS upload)",
+   "logical_addr": "0x7d4bc",
+   "flash_offset": "0x85206",
+   "sector_files": [
+    "lite_085000.bin"
+   ],
+   "original_bytes": "0bd0",
+   "new_bytes": "0be0"
+  },
+  {
+   "what_it_changes": "hook: capture thread 'bl buf_alloc' -> 'bl lite_init' (starts HTTP server)",
+   "logical_addr": "0x7d6f0",
+   "flash_offset": "0x8545e",
+   "sector_files": [
+    "lite_085000.bin"
+   ],
+   "original_bytes": "fff7caff",
+   "new_bytes": "fdf006f8"
+  },
+  {
+   "what_it_changes": "hook: per-frame 'bl frame_out(0x7D510)' -> 'bl lite_frame' (MJPEG out, no SD rec)",
+   "logical_addr": "0x7d8b0",
+   "flash_offset": "0x8563a",
+   "sector_files": [
+    "lite_085000.bin"
+   ],
+   "original_bytes": "fff72efe",
+   "new_bytes": "fdf080f8"
+  },
+  {
+   "what_it_changes": "wifi persist: msh 'wifi w0 join' 'bl rt_wlan_connect' -> 'bl lite_join' (join + save)",
+   "logical_addr": "0xe7ec2",
+   "flash_offset": "0xf66ae",
+   "sector_files": [
+    "lite_0f6000.bin"
+   ],
+   "original_bytes": "00f0c4f9",
+   "new_bytes": "92f06dff"
+  },
+  {
+   "what_it_changes": "cloud: iot_dev state machine step (glbs/nat/ppmq/apigw) -> 'return 3600000 ms' (idle)",
+   "logical_addr": "0x31e90",
+   "flash_offset": "0x35078",
+   "sector_files": [
+    "lite_035000.bin"
+   ],
+   "original_bytes": "10482de908b08de234d04de2",
+   "new_bytes": "00009fe51eff2fe180ee3600"
+  },
+  {
+   "what_it_changes": "console: osal/avsdk log-level setter -> bx lr (app main can't raise it to 4)",
+   "logical_addr": "0xe8e1c",
+   "flash_offset": "0xf76fc",
+   "sector_files": [
+    "lite_0f7000.bin"
+   ],
+   "original_bytes": "0528",
+   "new_bytes": "7047"
+  },
+  {
+   "what_it_changes": "console: osal/avsdk log level .data init 6 -> -1 (silent; /set?log=N to change)",
+   "logical_addr": "0x179fec",
+   "flash_offset": "0x1919ea",
+   "sector_files": [
+    "lite_191000.bin"
+   ],
+   "original_bytes": "06000000",
+   "new_bytes": "ffffffff"
+  },
+  {
+   "what_it_changes": "console: capture-loop status line, 'bl log_hdr' -> nop",
+   "logical_addr": "0x7d86e",
+   "flash_offset": "0x855f4",
+   "sector_files": [
+    "lite_085000.bin"
+   ],
+   "original_bytes": "fff72bfc",
+   "new_bytes": "c046c046"
+  },
+  {
+   "what_it_changes": "console: capture-loop status line, 'bl log_printf' -> nop",
+   "logical_addr": "0x7d8a2",
+   "flash_offset": "0x8562c",
+   "sector_files": [
+    "lite_085000.bin"
+   ],
+   "original_bytes": "fff7fdfb",
+   "new_bytes": "c046c046"
+  },
+  {
+   "what_it_changes": "wifi: wlan powersave ioctl, level = *arg -> level = 0 (radio PS always off)",
+   "logical_addr": "0xc85cc",
+   "flash_offset": "0xd4e28",
+   "sector_files": [
+    "lite_0d4000.bin"
+   ],
+   "original_bytes": "1068",
+   "new_bytes": "0020"
+  },
+  {
+   "what_it_changes": "ut_man: 'bl is_conn_plat' -> 'bl lite_sta_up' (LED + no setup SoftAP while on Wi-Fi)",
+   "logical_addr": "0x8337a",
+   "flash_offset": "0x8b6b0",
+   "sector_files": [
+    "lite_08b000.bin"
+   ],
+   "original_bytes": "f9f7b7f8",
+   "new_bytes": "f7f02ffd"
+  },
+  {
+   "what_it_changes": "LED: 'bl rt_pin_write' (GPIO 2) at 0x82E5E -> 'bl lite_pin_write' (dim mode)",
+   "logical_addr": "0x82e5e",
+   "flash_offset": "0x8b142",
+   "sector_files": [
+    "lite_08b000.bin"
+   ],
+   "original_bytes": "63f011fd",
+   "new_bytes": "f8f00ffb"
+  },
+  {
+   "what_it_changes": "LED: 'bl rt_pin_write' (GPIO 2) at 0x83304 -> 'bl lite_pin_write' (dim mode)",
+   "logical_addr": "0x83304",
+   "flash_offset": "0x8b634",
+   "sector_files": [
+    "lite_08b000.bin"
+   ],
+   "original_bytes": "63f0befa",
+   "new_bytes": "f8f0bcf8"
+  },
+  {
+   "what_it_changes": "LED: 'bl rt_pin_write' (GPIO 2) at 0x8331E -> 'bl lite_pin_write' (dim mode)",
+   "logical_addr": "0x8331e",
+   "flash_offset": "0x8b64e",
+   "sector_files": [
+    "lite_08b000.bin"
+   ],
+   "original_bytes": "63f0b1fa",
+   "new_bytes": "f8f0aff8"
+  },
+  {
+   "what_it_changes": "LED: 'bl rt_pin_write' (GPIO 2) at 0x833B2 -> 'bl lite_pin_write' (dim mode)",
+   "logical_addr": "0x833b2",
+   "flash_offset": "0x8b6ec",
+   "sector_files": [
+    "lite_08b000.bin"
+   ],
+   "original_bytes": "63f067fa",
+   "new_bytes": "f8f065f8"
+  },
+  {
+   "what_it_changes": "LED: 'bl rt_pin_write' (GPIO 2) at 0x834E8 -> 'bl lite_pin_write' (dim mode)",
+   "logical_addr": "0x834e8",
+   "flash_offset": "0x8b836",
+   "sector_files": [
+    "lite_08b000.bin"
+   ],
+   "original_bytes": "63f0ccf9",
+   "new_bytes": "f7f0caff"
+  },
+  {
+   "what_it_changes": "LED: 'bl rt_pin_write' (GPIO 2) at 0x83642 -> 'bl lite_pin_write' (dim mode)",
+   "logical_addr": "0x83642",
+   "flash_offset": "0x8b9a6",
+   "sector_files": [
+    "lite_08b000.bin"
+   ],
+   "original_bytes": "63f01ff9",
+   "new_bytes": "f7f01dff"
+  },
+  {
+   "what_it_changes": "LED: 'bl rt_pin_write' (GPIO 2) at 0x83690 -> 'bl lite_pin_write' (dim mode)",
+   "logical_addr": "0x83690",
+   "flash_offset": "0x8b9f8",
+   "sector_files": [
+    "lite_08b000.bin"
+   ],
+   "original_bytes": "63f0f8f8",
+   "new_bytes": "f7f0f6fe"
+  },
+  {
+   "what_it_changes": "recorder: maximum native segment timeout 600 seconds",
+   "logical_addr": "0x7d678",
+   "flash_offset": "0x853de",
+   "sector_files": [
+    "lite_085000.bin"
+   ],
+   "original_bytes": "60ea0000",
+   "new_bytes": "c0270900"
+  },
+  {
+   "what_it_changes": "recorder: serialize SD audio in lite_audio, remove old stale-handle call",
+   "logical_addr": "0x80838",
+   "flash_offset": "0x888ba",
+   "sector_files": [
+    "lite_088000.bin"
+   ],
+   "original_bytes": "01f027fc",
+   "new_bytes": "c046c046"
+  },
+  {
+   "what_it_changes": "recorder: final AVI PCM stream length in samples",
+   "logical_addr": "0x7e8a4",
+   "flash_offset": "0x8672e",
+   "sector_files": [
+    "lite_086000.bin"
+   ],
+   "original_bytes": "fff744fb",
+   "new_bytes": "fcf02cfe"
+  },
+  {
+   "what_it_changes": "recorder: rate limit saved-clock sector erases to once per hour",
+   "logical_addr": "0x7d628",
+   "flash_offset": "0x8538a",
+   "sector_files": [
+    "lite_085000.bin"
+   ],
+   "original_bytes": "01f0d0fb",
+   "new_bytes": "fdf078ff"
+  },
+  {
+   "what_it_changes": "recorder: 'bl gwavi_open' -> 'bl lite_gwavi_open' (AVI audio rate = real mic rate)",
+   "logical_addr": "0x8200e",
+   "flash_offset": "0x8a20e",
+   "sector_files": [
+    "lite_08a000.bin"
+   ],
+   "original_bytes": "fcf7b3f9",
+   "new_bytes": "f9f051fa"
+  },
+  {
+   "what_it_changes": "ut_man: 'bl 0xC5194' (sensor night mode, every loop) -> 'bl lite_night_auto' (capture thread applies it)",
+   "logical_addr": "0x833c8",
+   "flash_offset": "0x8b704",
+   "sector_files": [
+    "lite_08b000.bin"
+   ],
+   "original_bytes": "41f0e4fe",
+   "new_bytes": "f8f048f8"
+  },
+  {
+   "what_it_changes": "ut_man: 'bl 0xC5194' (sensor day mode, every loop) -> 'bl lite_night_auto'",
+   "logical_addr": "0x833d8",
+   "flash_offset": "0x8b714",
+   "sector_files": [
+    "lite_08b000.bin"
+   ],
+   "original_bytes": "41f0dcfe",
+   "new_bytes": "f8f040f8"
+  },
+  {
+   "what_it_changes": "ut_man: 'bl led_on' -> 'bl lite_led_on' (/set?led=off support)",
+   "logical_addr": "0x83440",
+   "flash_offset": "0x8b784",
+   "sector_files": [
+    "lite_08b000.bin"
+   ],
+   "original_bytes": "fff706fd",
+   "new_bytes": "f7f074fd"
+  },
+  {
+   "what_it_changes": "local: iot_dev_localsrv_start -> 'mov r0,#0; bx lr' (no pprpc listener on 20190 / LAN discovery)",
+   "logical_addr": "0x3c83c",
+   "flash_offset": "0x404be",
+   "sector_files": [
+    "lite_040000.bin"
+   ],
+   "original_bytes": "00482de904b08de2",
+   "new_bytes": "0000a0e31eff2fe1"
+  },
+  {
+   "what_it_changes": "local: iot_dev_upnpc_start -> 'mov r0,#0; bx lr' (no UPnP port mapping on the router)",
+   "logical_addr": "0x4236c",
+   "flash_offset": "0x465a2",
+   "sector_files": [
+    "lite_046000.bin"
+   ],
+   "original_bytes": "00482de904b08de2",
+   "new_bytes": "0000a0e31eff2fe1"
+  },
+  {
+   "what_it_changes": "local: NTP server cn.ntp.org.cn -> your router",
+   "logical_addr": "0x1684ea",
+   "flash_offset": "0x17ed38",
+   "sector_files": [
+    "lite_17e000.bin"
+   ],
+   "original_bytes": "636e2e6e74702e6f72672e636e",
+   "new_bytes": "3139322e3136382e3137382e31"
+  },
+  {
+   "what_it_changes": "local: local-IP probe target 114.114.114.114 -> your router",
+   "logical_addr": "0x1701f9",
+   "flash_offset": "0x187217",
+   "sector_files": [
+    "lite_187000.bin"
+   ],
+   "original_bytes": "3131342e3131342e3131342e313134",
+   "new_bytes": "3139322e3136382e3137382e310000"
+  },
+  {
+   "what_it_changes": "time: ntp_get_local_time '+8 h (China)' -> 'bl lite_tz' (Europe/Berlin CET/CEST)",
+   "logical_addr": "0xcb9ee",
+   "flash_offset": "0xd858c",
+   "sector_files": [
+    "lite_0d8000.bin"
+   ],
+   "original_bytes": "e123db01c018",
+   "new_bytes": "aff0b7fac046"
+  },
+  {
+   "what_it_changes": "audio: fill short mic reads without discarding partial PCM",
+   "logical_addr": "0x807b0",
+   "flash_offset": "0x8882a",
+   "sector_files": [
+    "lite_088000.bin"
+   ],
+   "original_bytes": "46f06cfe",
+   "new_bytes": "00f1aefd"
+  },
+  {
+   "what_it_changes": "audio: mic buffer size immediate 160 -> 200",
+   "logical_addr": "0xc7d16",
+   "flash_offset": "0xd44e6",
+   "sector_files": [
+    "lite_0d4000.bin"
+   ],
+   "original_bytes": "a027",
+   "new_bytes": "c827"
+  },
+  {
+   "what_it_changes": "audio: mic buffer size shift 5 -> 6 (5120 -> 12800 bytes)",
+   "logical_addr": "0xc7d2a",
+   "flash_offset": "0xd44fc",
+   "sector_files": [
+    "lite_0d4000.bin"
+   ],
+   "original_bytes": "7f01",
+   "new_bytes": "bf01"
+  },
+  {
+   "what_it_changes": "audio: count mic DMA pipe overwrite before original write",
+   "logical_addr": "0xc7b5c",
+   "flash_offset": "0xd4310",
+   "sector_files": [
+    "lite_0d4000.bin"
+   ],
+   "original_bytes": "06f0edfb",
+   "new_bytes": "b9f02afc"
+  },
+  {
+   "what_it_changes": "audio: audio_enc 'bl cs_append_audio' -> 'bl lite_audio' (PCM chunks to /audio)",
+   "logical_addr": "0x807f0",
+   "flash_offset": "0x8886e",
+   "sector_files": [
+    "lite_088000.bin"
+   ],
+   "original_bytes": "fcf768fd",
+   "new_bytes": "faf02efc"
+  },
+  {
+   "what_it_changes": "time: SD/record time-zone getter (default +480 min) -> 'movs r0,#0; bx lr' (clock is already local)",
+   "logical_addr": "0x794a0",
+   "flash_offset": "0x80dea",
+   "sector_files": [
+    "lite_080000.bin"
+   ],
+   "original_bytes": "014b024a",
+   "new_bytes": "00207047"
+  },
+  {
+   "what_it_changes": "button: back button (GPIO4) 'bl button_attach(LONG_PRESS_HOLD)' -> 'bl lite_btn_attach' (+click = rec toggle)",
+   "logical_addr": "0x8313a",
+   "flash_offset": "0x8b44c",
+   "sector_files": [
+    "lite_08b000.bin"
+   ],
+   "original_bytes": "4af087fc",
+   "new_bytes": "f8f0fff8"
+  },
+  {
+   "what_it_changes": "led: ut_man 'bl led_blink(1)' (offline) -> 'bl lite_blink' (solid while recording)",
+   "logical_addr": "0x83404",
+   "flash_offset": "0x8b744",
+   "sector_files": [
+    "lite_08b000.bin"
+   ],
+   "original_bytes": "fff78eff",
+   "new_bytes": "f7f0b4ff"
+  },
+  {
+   "what_it_changes": "led: ut_man 'bl led_blink(1)' (offline, 2nd) -> 'bl lite_blink'",
+   "logical_addr": "0x8345c",
+   "flash_offset": "0x8b7a0",
+   "sector_files": [
+    "lite_08b000.bin"
+   ],
+   "original_bytes": "fff762ff",
+   "new_bytes": "f7f088ff"
+  },
+  {
+   "what_it_changes": "capture: 'bl video_buffer_read(buf, 0x8C00)' -> 'bl lite_getframe' (buffer size from lite_init)",
+   "logical_addr": "0x7d786",
+   "flash_offset": "0x854fe",
+   "sector_files": [
+    "lite_085000.bin"
+   ],
+   "original_bytes": "48f003fb",
+   "new_bytes": "fdf0f9fd"
+  },
+  {
+   "what_it_changes": "hostname: app main boot join (saved Wi-Fi) 'bl 0x7C5E8' -> 'bl lite_bootjoin' (set DHCP name first)",
+   "logical_addr": "0x7c9c6",
+   "flash_offset": "0x84662",
+   "sector_files": [
+    "lite_084000.bin"
+   ],
+   "original_bytes": "fff70ffe",
+   "new_bytes": "fef02dfd"
+  },
+  {
+   "what_it_changes": "hostname: app main boot join (other path) 'bl 0x7C5E8' -> 'bl lite_bootjoin'",
+   "logical_addr": "0x7c856",
+   "flash_offset": "0x844da",
+   "sector_files": [
+    "lite_084000.bin"
+   ],
+   "original_bytes": "fff7c7fe",
+   "new_bytes": "fef0e5fd"
+  },
+  {
+   "what_it_changes": "cloud: glbs discovery config -> 127.0.0.1",
+   "logical_addr": "0x14c83a",
+   "flash_offset": "0x1614bc",
+   "sector_files": [
+    "lite_161000.bin"
+   ],
+   "original_bytes": "94 bytes, starts 67646f6d61696e20",
+   "new_bytes": "94 bytes, starts 67646f6d61696e20"
+  },
+  {
+   "what_it_changes": "inject: mjhttp server + frame hook (82425 bytes)",
+   "logical_addr": "0x17a700",
+   "flash_offset": "0x192170",
+   "sector_files": [
+    "lite_192000.bin",
+    "lite_193000.bin",
+    "lite_194000.bin",
+    "lite_195000.bin",
+    "lite_196000.bin",
+    "lite_197000.bin",
+    "lite_198000.bin",
+    "lite_199000.bin",
+    "lite_19a000.bin",
+    "lite_19b000.bin",
+    "lite_19c000.bin",
+    "lite_19d000.bin",
+    "lite_19e000.bin",
+    "lite_19f000.bin",
+    "lite_1a0000.bin",
+    "lite_1a1000.bin",
+    "lite_1a2000.bin",
+    "lite_1a3000.bin",
+    "lite_1a4000.bin",
+    "lite_1a5000.bin",
+    "lite_1a6000.bin",
+    "lite_1a7000.bin"
+   ],
+   "original_bytes": "82425 bytes, starts ffffffffffffffff",
+   "new_bytes": "82425 bytes, starts f0b593b094488047"
+  }
+ ],
+ "sectors": [
+  "0x2d000",
+  "0x35000",
+  "0x40000",
+  "0x46000",
+  "0x80000",
+  "0x84000",
+  "0x85000",
+  "0x86000",
+  "0x88000",
+  "0x8a000",
+  "0x8b000",
+  "0x94000",
+  "0xd0000",
+  "0xd1000",
+  "0xd4000",
+  "0xd8000",
+  "0xf6000",
+  "0xf7000",
+  "0x161000",
+  "0x169000",
+  "0x17e000",
+  "0x187000",
+  "0x18e000",
+  "0x191000",
+  "0x192000",
+  "0x193000",
+  "0x194000",
+  "0x195000",
+  "0x196000",
+  "0x197000",
+  "0x198000",
+  "0x199000",
+  "0x19a000",
+  "0x19b000",
+  "0x19c000",
+  "0x19d000",
+  "0x19e000",
+  "0x19f000",
+  "0x1a0000",
+  "0x1a1000",
+  "0x1a2000",
+  "0x1a3000",
+  "0x1a4000",
+  "0x1a5000",
+  "0x1a6000",
+  "0x1a7000"
+ ]
+}
