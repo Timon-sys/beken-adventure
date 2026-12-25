@@ -132,7 +132,17 @@ I wanted to keep it minimal, so it's one plain page with links and a few input b
 
 <a href="images/web.png"><img src="images/web.png" height="600" alt="The whole web page of the camera, from the status at the top to the reboot button"></a>
 
-*The whole page in one picture, click it to read it. The grey boxes are mine. The page shows your Wi-Fi name and the camera's ID, so cover them before you post a screenshot.*
+*The whole page in one picture, click it to read it.*
+
+These are the pages behind the links:
+
+<a href="images/web-scan.png"><img src="images/web-scan.png" width="270" alt="Networks around"></a> <a href="images/web-net.png"><img src="images/web-net.png" width="270" alt="Wi-Fi live view"></a> <a href="images/web-files.png"><img src="images/web-files.png" width="270" alt="Files on the SD card"></a>
+
+<a href="images/web-boots.png"><img src="images/web-boots.png" width="270" alt="Boot log"></a> <a href="images/web-temp.png"><img src="images/web-temp.png" width="270" alt="Chip temperature"></a> <a href="images/web-auth.png"><img src="images/web-auth.png" width="270" alt="Login settings"></a>
+
+*Networks nearby, Wi-Fi live view and SD card files (shortened). Below: boot log, chip temperature and login settings.*
+
+The Wi-Fi names, addresses and the camera ID in these pictures are made up. The real pages show yours, and the scan shows your neighbours' too, so cover them before you post a screenshot.
 
 ## Things we fixed on the way
 
