@@ -26,6 +26,10 @@ with tempfile.TemporaryDirectory() as tmp:
         assert symbols['lite_init']=='0x17a700'
         at=int(symbols['auth_slot'],16)-0x17a700
         assert code[at:at+49]==bytes(49)
+        # v7.44 is smaller than v7.43 because sends() is no longer expanded at every call.
+        # Fill up to the old size, so an update also overwrites the old code behind it.
+        used=len(code)
+        code=code.ljust(85969,b'\xff')
         (root.parent/'mjhttp.bin').write_bytes(code)
         (root.parent/'mjhttp.syms.json').write_text(json.dumps(symbols,sort_keys=True,indent=1)+'\n')
-        print('Thumb code and data:',len(code),'bytes')
+        print('Thumb code and data:',used,'bytes, padded to',len(code))

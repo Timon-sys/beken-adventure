@@ -81,6 +81,10 @@ def main():
                b16(0xc5044,0xc50b6) + bytes.fromhex("c046")*4)
     assert len(gc_init)==26
     patches = [
+        dict(name="SAR ADC: serialize native battery worker with temperature",
+             addr=0x8FA12, orig=thumb_bl(0x8FA12, 0x8F930), new=thumb_bl(0x8FA12, syms["lite_battery_adc"])),
+        dict(name="SAR ADC: protect native RF-test temperature call as well",
+             addr=0x9AF68, orig=thumb_bl(0x9AF68, 0x9B768), new=thumb_bl(0x9AF68, syms["lite_temp_read"])),
         dict(name="I2C1: serialized native read/write callbacks (same vendor ABI)",
              addr=0x176f8c, orig=struct.pack("<II",0x8bf0d,0x8be71),
              new=struct.pack("<II",syms["lite_i2c1_read"]|1,syms["lite_i2c1_write"]|1)),

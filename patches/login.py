@@ -20,6 +20,6 @@ def generate(password=None):
 def save(folder, password):
     fn = Path(folder)/'LOGIN.txt'
     with os.fdopen(os.open(fn,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600),'w',encoding='utf-8') as f:
-        f.write('Lite v7.40 | HTTP Basic\nUser: cam\nPassword: '+password+
+        f.write('Lite v7.44 | HTTP Basic\nUser: cam\nPassword: '+password+
                 '\n\nOnly use this on a network you trust. Keep this file private.\n'
                 'Build a separate set for every camera. This password also applies after a factory reset.\nIf you change it on /auth, the new one is only stored in the camera.\n')

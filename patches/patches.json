@@ -1,6 +1,26 @@
 {
  "patches": [
   {
+   "what_it_changes": "SAR ADC: serialize native battery worker with temperature",
+   "logical_addr": "0x8fa12",
+   "flash_offset": "0x989b2",
+   "sector_files": [
+    "lite_098000.bin"
+   ],
+   "original_bytes": "fff78dff",
+   "new_bytes": "ebf01ffe"
+  },
+  {
+   "what_it_changes": "SAR ADC: protect native RF-test temperature call as well",
+   "logical_addr": "0x9af68",
+   "flash_offset": "0xa4a5e",
+   "sector_files": [
+    "lite_0a4000.bin"
+   ],
+   "original_bytes": "00f0fefb",
+   "new_bytes": "e0f098fb"
+  },
+  {
    "what_it_changes": "I2C1: serialized native read/write callbacks (same vendor ABI)",
    "logical_addr": "0x176f8c",
    "flash_offset": "0x18e684",
@@ -8,7 +28,7 @@
     "lite_18e000.bin"
    ],
    "original_bytes": "0dbf080071be0800",
-   "new_bytes": "79b7170051b81700"
+   "new_bytes": "19ba1700f1ba1700"
   },
   {
    "what_it_changes": "I2C1: read timeout and safe buffer retirement",
@@ -18,7 +38,7 @@
     "lite_094000.bin"
    ],
    "original_bytes": "0023a372e07a",
-   "new_bytes": "0120eff094fc"
+   "new_bytes": "0120eff0e4fd"
   },
   {
    "what_it_changes": "I2C1: write timeout and safe buffer retirement",
@@ -28,7 +48,7 @@
     "lite_094000.bin"
    ],
    "original_bytes": "0023a3726088",
-   "new_bytes": "0020eff0defc"
+   "new_bytes": "0020eff02efe"
   },
   {
    "what_it_changes": "I2C1: ignore late IRQ after buffer retired",
@@ -38,7 +58,7 @@
     "lite_094000.bin"
    ],
    "original_bytes": "f1bf0800",
-   "new_bytes": "25b91700"
+   "new_bytes": "c5bb1700"
   },
   {
    "what_it_changes": "sensor probe: compare full 32-bit start tick, not its low byte",
@@ -78,7 +98,7 @@
     "lite_169000.bin"
    ],
    "original_bytes": "20 bytes, starts 0000000000000000",
-   "new_bytes": "20 bytes, starts 0000000060791800"
+   "new_bytes": "20 bytes, starts 00000000f4501800"
   },
   {
    "what_it_changes": "watchdog: ConnHB timeout 10000 ms -> 0x7FFFFFFF",
@@ -158,7 +178,7 @@
     "lite_085000.bin"
    ],
    "original_bytes": "fff72efe",
-   "new_bytes": "fdf080f8"
+   "new_bytes": "fdf0eef8"
   },
   {
    "what_it_changes": "wifi persist: msh 'wifi w0 join' 'bl rt_wlan_connect' -> 'bl lite_join' (join + save)",
@@ -168,7 +188,7 @@
     "lite_0f6000.bin"
    ],
    "original_bytes": "00f0c4f9",
-   "new_bytes": "92f06dff"
+   "new_bytes": "92f0e5ff"
   },
   {
    "what_it_changes": "cloud: iot_dev state machine step (glbs/nat/ppmq/apigw) -> 'return 3600000 ms' (idle)",
@@ -238,7 +258,7 @@
     "lite_08b000.bin"
    ],
    "original_bytes": "f9f7b7f8",
-   "new_bytes": "f7f02ffd"
+   "new_bytes": "f7f0a7fd"
   },
   {
    "what_it_changes": "LED: 'bl rt_pin_write' (GPIO 2) at 0x82E5E -> 'bl lite_pin_write' (dim mode)",
@@ -248,7 +268,7 @@
     "lite_08b000.bin"
    ],
    "original_bytes": "63f011fd",
-   "new_bytes": "f8f00ffb"
+   "new_bytes": "f8f0b9fb"
   },
   {
    "what_it_changes": "LED: 'bl rt_pin_write' (GPIO 2) at 0x83304 -> 'bl lite_pin_write' (dim mode)",
@@ -258,7 +278,7 @@
     "lite_08b000.bin"
    ],
    "original_bytes": "63f0befa",
-   "new_bytes": "f8f0bcf8"
+   "new_bytes": "f8f066f9"
   },
   {
    "what_it_changes": "LED: 'bl rt_pin_write' (GPIO 2) at 0x8331E -> 'bl lite_pin_write' (dim mode)",
@@ -268,7 +288,7 @@
     "lite_08b000.bin"
    ],
    "original_bytes": "63f0b1fa",
-   "new_bytes": "f8f0aff8"
+   "new_bytes": "f8f059f9"
   },
   {
    "what_it_changes": "LED: 'bl rt_pin_write' (GPIO 2) at 0x833B2 -> 'bl lite_pin_write' (dim mode)",
@@ -278,7 +298,7 @@
     "lite_08b000.bin"
    ],
    "original_bytes": "63f067fa",
-   "new_bytes": "f8f065f8"
+   "new_bytes": "f8f00ff9"
   },
   {
    "what_it_changes": "LED: 'bl rt_pin_write' (GPIO 2) at 0x834E8 -> 'bl lite_pin_write' (dim mode)",
@@ -288,7 +308,7 @@
     "lite_08b000.bin"
    ],
    "original_bytes": "63f0ccf9",
-   "new_bytes": "f7f0caff"
+   "new_bytes": "f8f074f8"
   },
   {
    "what_it_changes": "LED: 'bl rt_pin_write' (GPIO 2) at 0x83642 -> 'bl lite_pin_write' (dim mode)",
@@ -298,7 +318,7 @@
     "lite_08b000.bin"
    ],
    "original_bytes": "63f01ff9",
-   "new_bytes": "f7f01dff"
+   "new_bytes": "f7f0c7ff"
   },
   {
    "what_it_changes": "LED: 'bl rt_pin_write' (GPIO 2) at 0x83690 -> 'bl lite_pin_write' (dim mode)",
@@ -308,7 +328,7 @@
     "lite_08b000.bin"
    ],
    "original_bytes": "63f0f8f8",
-   "new_bytes": "f7f0f6fe"
+   "new_bytes": "f7f0a0ff"
   },
   {
    "what_it_changes": "recorder: maximum native segment timeout 600 seconds",
@@ -338,7 +358,7 @@
     "lite_086000.bin"
    ],
    "original_bytes": "fff744fb",
-   "new_bytes": "fcf02cfe"
+   "new_bytes": "fcf07cff"
   },
   {
    "what_it_changes": "recorder: rate limit saved-clock sector erases to once per hour",
@@ -348,7 +368,7 @@
     "lite_085000.bin"
    ],
    "original_bytes": "01f0d0fb",
-   "new_bytes": "fdf078ff"
+   "new_bytes": "fef0c8f8"
   },
   {
    "what_it_changes": "recorder: 'bl gwavi_open' -> 'bl lite_gwavi_open' (AVI audio rate = real mic rate)",
@@ -358,7 +378,7 @@
     "lite_08a000.bin"
    ],
    "original_bytes": "fcf7b3f9",
-   "new_bytes": "f9f051fa"
+   "new_bytes": "f9f0fbfa"
   },
   {
    "what_it_changes": "ut_man: 'bl 0xC5194' (sensor night mode, every loop) -> 'bl lite_night_auto' (capture thread applies it)",
@@ -368,7 +388,7 @@
     "lite_08b000.bin"
    ],
    "original_bytes": "41f0e4fe",
-   "new_bytes": "f8f048f8"
+   "new_bytes": "f8f0f2f8"
   },
   {
    "what_it_changes": "ut_man: 'bl 0xC5194' (sensor day mode, every loop) -> 'bl lite_night_auto'",
@@ -378,7 +398,7 @@
     "lite_08b000.bin"
    ],
    "original_bytes": "41f0dcfe",
-   "new_bytes": "f8f040f8"
+   "new_bytes": "f8f0eaf8"
   },
   {
    "what_it_changes": "ut_man: 'bl led_on' -> 'bl lite_led_on' (/set?led=off support)",
@@ -388,7 +408,7 @@
     "lite_08b000.bin"
    ],
    "original_bytes": "fff706fd",
-   "new_bytes": "f7f074fd"
+   "new_bytes": "f7f0ecfd"
   },
   {
    "what_it_changes": "local: iot_dev_localsrv_start -> 'mov r0,#0; bx lr' (no pprpc listener on 20190 / LAN discovery)",
@@ -438,7 +458,7 @@
     "lite_0d8000.bin"
    ],
    "original_bytes": "e123db01c018",
-   "new_bytes": "aff0b7fac046"
+   "new_bytes": "aff02ffbc046"
   },
   {
    "what_it_changes": "audio: fill short mic reads without discarding partial PCM",
@@ -448,7 +468,7 @@
     "lite_088000.bin"
    ],
    "original_bytes": "46f06cfe",
-   "new_bytes": "00f1aefd"
+   "new_bytes": "fff0dafe"
   },
   {
    "what_it_changes": "audio: mic buffer size immediate 160 -> 200",
@@ -478,7 +498,7 @@
     "lite_0d4000.bin"
    ],
    "original_bytes": "06f0edfb",
-   "new_bytes": "b9f02afc"
+   "new_bytes": "b8f056fd"
   },
   {
    "what_it_changes": "audio: audio_enc 'bl cs_append_audio' -> 'bl lite_audio' (PCM chunks to /audio)",
@@ -488,7 +508,7 @@
     "lite_088000.bin"
    ],
    "original_bytes": "fcf768fd",
-   "new_bytes": "faf02efc"
+   "new_bytes": "faf0a6fc"
   },
   {
    "what_it_changes": "time: SD/record time-zone getter (default +480 min) -> 'movs r0,#0; bx lr' (clock is already local)",
@@ -508,7 +528,7 @@
     "lite_08b000.bin"
    ],
    "original_bytes": "4af087fc",
-   "new_bytes": "f8f0fff8"
+   "new_bytes": "f8f077f9"
   },
   {
    "what_it_changes": "led: ut_man 'bl led_blink(1)' (offline) -> 'bl lite_blink' (solid while recording)",
@@ -518,7 +538,7 @@
     "lite_08b000.bin"
    ],
    "original_bytes": "fff78eff",
-   "new_bytes": "f7f0b4ff"
+   "new_bytes": "f8f02cf8"
   },
   {
    "what_it_changes": "led: ut_man 'bl led_blink(1)' (offline, 2nd) -> 'bl lite_blink'",
@@ -528,7 +548,7 @@
     "lite_08b000.bin"
    ],
    "original_bytes": "fff762ff",
-   "new_bytes": "f7f088ff"
+   "new_bytes": "f8f000f8"
   },
   {
    "what_it_changes": "capture: 'bl video_buffer_read(buf, 0x8C00)' -> 'bl lite_getframe' (buffer size from lite_init)",
@@ -538,7 +558,7 @@
     "lite_085000.bin"
    ],
    "original_bytes": "48f003fb",
-   "new_bytes": "fdf0f9fd"
+   "new_bytes": "fdf071fe"
   },
   {
    "what_it_changes": "hostname: app main boot join (saved Wi-Fi) 'bl 0x7C5E8' -> 'bl lite_bootjoin' (set DHCP name first)",
@@ -548,7 +568,7 @@
     "lite_084000.bin"
    ],
    "original_bytes": "fff70ffe",
-   "new_bytes": "fef02dfd"
+   "new_bytes": "fef0d7fd"
   },
   {
    "what_it_changes": "hostname: app main boot join (other path) 'bl 0x7C5E8' -> 'bl lite_bootjoin'",
@@ -558,7 +578,7 @@
     "lite_084000.bin"
    ],
    "original_bytes": "fff7c7fe",
-   "new_bytes": "fef0e5fd"
+   "new_bytes": "fef08ffe"
   },
   {
    "what_it_changes": "cloud: glbs discovery config -> 127.0.0.1",
@@ -571,7 +591,7 @@
    "new_bytes": "94 bytes, starts 67646f6d61696e20"
   },
   {
-   "what_it_changes": "inject: mjhttp server + frame hook (82425 bytes)",
+   "what_it_changes": "inject: mjhttp server + frame hook (85969 bytes)",
    "logical_addr": "0x17a700",
    "flash_offset": "0x192170",
    "sector_files": [
@@ -596,10 +616,11 @@
     "lite_1a4000.bin",
     "lite_1a5000.bin",
     "lite_1a6000.bin",
-    "lite_1a7000.bin"
+    "lite_1a7000.bin",
+    "lite_1a8000.bin"
    ],
-   "original_bytes": "82425 bytes, starts ffffffffffffffff",
-   "new_bytes": "82425 bytes, starts f0b593b094488047"
+   "original_bytes": "85969 bytes, starts ffffffffffffffff",
+   "new_bytes": "85969 bytes, starts f0b593b0c5488047"
   }
  ],
  "sectors": [
@@ -615,6 +636,8 @@
   "0x8a000",
   "0x8b000",
   "0x94000",
+  "0x98000",
+  "0xa4000",
   "0xd0000",
   "0xd1000",
   "0xd4000",
@@ -648,6 +671,7 @@
   "0x1a4000",
   "0x1a5000",
   "0x1a6000",
-  "0x1a7000"
+  "0x1a7000",
+  "0x1a8000"
  ]
 }

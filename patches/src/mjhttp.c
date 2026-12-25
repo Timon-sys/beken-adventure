@@ -173,6 +173,12 @@ typedef struct {
     volatile u32 mic_read_max_ms, mic_handler_max_ms, mic_block_interval_max_ms, mic_blocks;
     u32 mic_last_block_tick;
     int mic_last_block_valid;
+    volatile u32 tl_s, tl_last, tl_count;  /* volatile session only; seconds, last tick, saved images */
+    volatile int tl_busy, tl_error;
+    u32 boot_temp_raw, boot_temp_tick, boot_temp_n;  /* averaged once per boot, 0 = unavailable */
+    /* Only the HTTP server owns these fields; never used by media threads. */
+    int http_fd, http_len, http_failed; /* fd+1, 0 = no response */
+    unsigned char http_buf[1400];
 } lite_t;
 #define RD_PEND 0x80000000u
 #define RD_DUMP 0x40000000u
@@ -196,6 +202,7 @@ typedef struct {
 #define SNAP_MASK 0x00ff0000u
 #define RESCUE_BIT 0x02000000u
 #define AUTH_STOP_AUDIO 0x08000000u
+#define ADC_BUSY_BIT 0x10000000u  /* shared SAR ADC, also used before Lite init */
 #define LONG_BIT   0x04000000u                               /* long press waiting for the AVI to close */                               /* rescue AP requested (button double click) */
 #define RESCUE_SSID 0x40A950                                 /* firmware setup AP name "LLM_xxxx_xxxxxx" (filled at boot) */
 #define RESCUE_PW   0x40A982                                 /* firmware setup AP password "12345678" */
@@ -226,7 +233,56 @@ static int sendall(int fd, const void *p, int n) { return send_counted(fd,p,n,0)
 static char *utoa_(char *o, u32 v);
 static u32 udivmod(u32 n, u32 d, u32 *rem);
 #define udivmod_ udivmod
-static int sends(int fd, const char *s) { return sendall(fd, s, slen(s)); }
+/* Coalesce HTTP text in the existing heap state, not the server's stack.
+   The sender, snapshot and audio threads use sendall/send_counted directly.
+   A failed flush is sticky until the next accepted connection. */
+static void http_begin(int fd)
+{
+    lite_t *t = ST;
+    t->http_fd = fd + 1; t->http_len = 0; t->http_failed = 0;
+}
+static int http_failed(int fd)
+{
+    lite_t *t = ST;
+    return t && t->http_fd == fd + 1 && t->http_failed;
+}
+static int http_flush(int fd)
+{
+    lite_t *t = ST;
+    if (!t || t->http_fd != fd + 1) return 0;
+    if (t->http_failed) return -1;
+    if (t->http_len) {
+        int n = t->http_len;
+        t->http_len = 0;                    /* never resend a partially sent chunk */
+        if (sendall(fd, t->http_buf, n) < 0) { t->http_failed = 1; return -1; }
+    }
+    return 0;
+}
+static int http_finish(int fd)
+{
+    int r = http_flush(fd);
+    lite_t *t = ST;
+    if (t && t->http_fd == fd + 1) {
+        t->http_fd = 0; t->http_len = 0; t->http_failed = 0;
+    }
+    return r;
+}
+static void http_close(int fd) { http_finish(fd); fw_close(fd); }
+static int sends(int fd, const char *s)
+{
+    lite_t *t = ST;
+    int n = slen(s);
+    if (!t || t->http_fd != fd + 1) return sendall(fd, s, n);
+    if (t->http_failed) return -1;
+    while (n > 0) {
+        int room = sizeof(t->http_buf) - t->http_len;
+        int k = n < room ? n : room;
+        for (int i = 0; i < k; i++) t->http_buf[t->http_len+i] = (unsigned char)s[i];
+        t->http_len += k; s += k; n -= k;
+        if (t->http_len == sizeof(t->http_buf) && http_flush(fd) < 0) return -1;
+    }
+    return 0;
+}
 
 static int prefix(const char *s, const char *p)
 {
@@ -299,6 +355,7 @@ static const char HELP[] =
     "  GET /set?led=on|off|dim          LED when connected: solid on, dark (blinks while offline), or dim\n"
     "                                   (dim: everything as with on, but through the weak pull-up)\n"
     "  GET /set?micgain=N               analog mic gain 0..0x7C (bits 4..6 coarse 0..7, 0..3 fine 0..12)\n"
+    "  GET /timelapse?interval=S        save JPEG every 1..86400 s to /sd/timelapse; 0 stops (RAM only)\n"
     "  GET /set?segment=S               target AVI segment 60..600 seconds, next file; may rotate earlier for RAM\n"
     "  GET /set?micrate=N               mic sample rate: 8000 (default) 11025 12000 16000 22050 24000\n"
     "                                   32000 44100 48000; also used for new AVI files\n"
@@ -684,7 +741,7 @@ static char *sta_netif(void)
 static void rec_set(int on)
 {
     long l = fw_irq_off();
-    if (on && ST && (ST->power_busy || (STOPREQ & LONG_BIT))) { fw_irq_on(l); return; }
+    if (on && ST && (ST->power_busy || ST->tl_s || ST->tl_busy || (STOPREQ & LONG_BIT))) { fw_irq_on(l); return; }
     STOPREQ = on ? (STOPREQ | REC_BIT) : (STOPREQ & ~REC_BIT);
     fw_irq_on(l);
     if (on && !TIME_OK) TIME_OK = 1;
@@ -756,7 +813,7 @@ static int contains(const char *h, const char *n)
 
 static const char HDR_HTML[] =
     "HTTP/1.0 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n";
-#define LITE_VERSION "v7.40 (2026-12-21)"
+#define LITE_VERSION "v7.44 (2026-12-25)"
 
 static const char HTML_HEAD1[] =
     "<!doctype html><meta name=viewport content=\"width=device-width\"><title>";
@@ -884,6 +941,8 @@ static const char INDEX_HTML[] =
     " <small>(short back-button click toggles)</small><br><small>SD: prefer 8 kHz, streams off. Higher rates or live streams may cause gaps.</small><br>"
     "<form action=\"/set\">Segment duration (60-600 s) <input name=segment type=number min=60 max=600 required> <button>set</button></form>"
     "<br><small>Next file; may rotate early to protect heap. Save to keep.</small>"
+    "<h3>timelapse</h3><form action=\"/timelapse\">Snapshot every <input name=interval type=number min=1 max=86400 value=30 required> s <button>start</button></form><br>"
+    "<a href=\"/timelapse?interval=0\">stop</a> | <a href=\"/timelapse\">state</a> | /sd/timelapse (not saved)"
     "<h3>JPEG quality</h3><a href=\"/set?q=low\">low</a> | <a href=\"/set?q=mid\">mid</a> | <a href=\"/set?q=high\">high</a> | "
     "<a href=\"/set?q=max\">max</a> | <a href=\"/set?q=default\">default</a><br>"
     "<form action=\"/set\">KB min <input name=kbmin> max <input name=kbmax> <button>set window</button> <small>(not clamped)</small></form><br>"
@@ -932,6 +991,83 @@ static const char INDEX_HTML[] =
    package) during one warm-up from 33 to 55 C, fitted after the first 60 s: T = 0.0693 * raw - 34.0
    (14.4 steps per C, typical error 0.13 C). Outside 33..55 C it is an extrapolation. */
 #define fw_temp_read ((int (*)(u32 *))0x9B769)
+#define fw_battery_adc ((void (*)(void *))0x8F931)
+#define fw_adc_close ((int (*)(u32))0x87189)
+#define fw_adc_ctrl ((int (*)(const char *, u32, void *))0x8728D)
+#define fw_temp_sem_take ((int (*)(void *, int))0x8EFDD)
+#define fw_temp_sem_init ((int (*)(void *, int))0x8EFB1)
+#define TEMP_HANDLE (*(volatile u32 *)0x400814)
+#define TEMP_SEM (*(volatile u32 *)0x3F8C3C)
+
+/* Both vendor users of "saradc" need exclusive ownership, not ddev refcounting.
+   The gate lives in a zero-initialized RAM word available even before lite_init.
+   No interrupt masking while waiting for the conversion. */
+static int adc_claim(void)
+{
+    long l = fw_irq_off();
+    int ok = !(STOPREQ & ADC_BUSY_BIT);
+    if (ok) STOPREQ |= ADC_BUSY_BIT;
+    fw_irq_on(l);
+    return ok;
+}
+static void adc_release(void)
+{
+    long l = fw_irq_off();
+    STOPREQ &= ~ADC_BUSY_BIT;
+    fw_irq_on(l);
+}
+/* Replaces the battery/ADC worker's sole call to 0x8F930, which closes before return.
+   Skip only this sample if temperature owns the ADC; the existing timer keeps running. */
+__attribute__((used)) void lite_battery_adc(void *arg)
+{
+    if (!adc_claim()) return;
+    fw_battery_adc(arg);
+    adc_release();
+}
+/* Native temp callback closes its own handle and stores -1, but the timeout path
+   returns without closing. Under IRQ lock, retire it exactly once (the callback
+   also runs in IRQ context). The native ADC close disables the conversion IRQ.
+   Drain a possible late semaphore signal before releasing the ownership gate. */
+__attribute__((used)) int lite_temp_read(u32 *raw)
+{
+    int i, ret;
+    *raw = 0;
+    for (i = 0; !adc_claim(); i++) {
+        if (i == 10) return 1;
+        fw_delay(20);
+    }
+    /* Native temp asserts forever if lazy semaphore allocation fails.
+       Preflight the same initializer so a low-memory boot remains recoverable. */
+    if (!TEMP_SEM && (fw_temp_sem_init((void *)0x3F8C3C, 1) || !TEMP_SEM)) {
+        adc_release();
+        return 1;
+    }
+    ret = fw_temp_read(raw);
+    if (ret) {
+        long l = fw_irq_off();
+        u32 h = TEMP_HANDLE;
+        if (h != (u32)-1) {
+            fw_adc_close(h);
+            TEMP_HANDLE = (u32)-1;
+            /* Same sys_ctrl cleanup as the native completion callback. */
+            u32 mask = 0x1000;
+            fw_adc_ctrl((const char *)0x14DB78, 0x0C123010, &mask);
+        }
+        fw_irq_on(l);
+        if (TEMP_SEM) fw_temp_sem_take((void *)0x3F8C3C, 0);
+    }
+    adc_release();
+    return ret;
+}
+static int temp_c10(u32 raw, int slope, int offset)
+{
+    return (int)udivmod((u32)slope * raw + 500u, 1000u, 0) + offset;
+}
+static void send_temp_c10(int c, int c10)
+{
+    if (c10 < 0) { sends(c, "-"); c10 = -c10; }
+    sendx10(c, (u32)c10);
+}
 
 static void temp_page(int c, int html)
 {
@@ -939,20 +1075,20 @@ static void temp_page(int c, int html)
     int i, ok = 0;
     page_begin(c, html);
     sends(c, html ? "<b>chip temperature</b>\n\n" : "chip temperature\n\n");
+    http_flush(c);                              /* before the potentially slow ADC read */
     for (i = 0; i < 3 && !ok; i++) {
         if (i) fw_delay(300);                       /* the battery measurement may hold the ADC */
-        ok = fw_temp_read(&raw) == 0 && raw > 0 && raw < 4096;
+        ok = lite_temp_read(&raw) == 0 && raw > 0 && raw < 4096;
     }
     if (!ok) sends(c, "error: no reading (ADC busy or timeout), try again\n");
     else {
         lite_t *t = ST;
         int ts = t ? t->tslope : TSLOPE_DEF, to = t ? t->toff : TOFF_DEF;
         u32 d, r;
-        int c10 = (int)udivmod((u32)ts * raw + 500u, 1000u, 0) + to;   /* raw * ts / 10000 C + to / 10 C, in 0.1 C */
+        int c10 = temp_c10(raw, ts, to);
         sends(c, "raw ADC value:  "); sendnum(c, (int)raw);
         sends(c, "\ntemperature:    ~");
-        if (c10 < 0) { sends(c, "-"); c10 = -c10; }
-        sendx10(c, (u32)c10);
+        send_temp_c10(c, c10);
         sends(c, " C   T = 0.");
         for (d = 1000, r = (u32)ts; d; d = udivmod(d, 10, 0)) sendnum(c, (int)udivmod(r, d, &r));   /* 4 digits */
         sends(c, " x raw "); sends(c, to < 0 ? "- " : "+ "); sendx10(c, (u32)(to < 0 ? -to : to));
@@ -961,6 +1097,16 @@ static void temp_page(int c, int html)
               : "  (custom calibration)\n");
         sends(c, "\ncalibrate:      /set?tslope=693&toff=-340  (0.0001 C per raw step, 0.1 C offset),\n"
                  "                then save persisted settings to keep it over reboots\n");
+    }
+    {
+        lite_t *t = ST;
+        sends(c, "\nboot temperature: ");
+        if (t && t->boot_temp_raw) {
+            sends(c, "~"); send_temp_c10(c, temp_c10(t->boot_temp_raw, t->tslope, t->toff));
+            sends(c, " C (raw "); sendnum(c, (int)t->boot_temp_raw);
+            sends(c, ", "); sendnum(c, (int)t->boot_temp_n); sends(c, " samples, uptime ");
+            sendnum(c, (int)t->boot_temp_tick); sends(c, " ms)\n");
+        } else sends(c, "unavailable\n");
     }
     if (html) sends(c, "\n<a href=\"/temp\">read again</a>");
     page_end(c, html);
@@ -1090,6 +1236,7 @@ static void net_scan(int c, int html)
     page_begin(c, html);
     sends(c, html ? "<b>Networks around</b>  (<a href=\"/net\">back to live view</a>, <a href=\"/net?scan=1\">scan again</a>)\n\n" : "Networks around\n\n");
     if (!d) { sends(c, "error: no Wi-Fi device\n"); page_end(c, html); return; }
+    http_flush(c);                              /* scan may take seconds */
     fw_wlan_prep(d, 1);
     fw_wlan_scan(d, 0, &res);
     if (!res || !res[0] || !*(unsigned char **)(res + 4)) { sends(c, "nothing found (or the scan failed)\n"); if (res) fw_scan_free(&res); page_end(c, html); return; }
@@ -1360,6 +1507,7 @@ static void status(int c,int html)
 #define FBUF 4096
 
 static int recording(void) { return (STOPREQ & REC_BIT) || AVI_H; }
+static int sd_capture_busy(void) { return recording() || (ST && (ST->tl_s || ST->tl_busy)); }
 
 /* Exact frame rate of the open AVI: frames in this file / time since it opened, written before
    every frame. gwavi_open (0x7E378) keeps avih us/frame at s[1], strh scale/rate at s[0x15]/[0x16]
@@ -1482,6 +1630,103 @@ static int sd_flush(void)
     return ok;
 }
 
+/* Timelapse: native DFS/FAT maps O_DIRECTORY|O_CREAT to f_mkdir,
+   and O_EXCL|O_CREAT to FA_CREATE_NEW. Never use O_TRUNC. */
+#define TL_DIR "/sd/timelapse"
+#define O_DIR 0x200000
+#define O_EXCL_CREATE_WR 0xa01
+static int tl_directory(void)
+{
+    int fd=fw_open(TL_DIR,O_DIR,0);
+    if (fd<0) fd=fw_open(TL_DIR,O_DIR|0x200,0);
+    return fd>=0 && fw_close(fd)==0;
+}
+
+static int tl_save(lite_t *t, const unsigned char *buf, int len, u32 tick)
+{
+    char path[80], *o, *suffix;
+    u32 now=fw_time(0);
+    if (!SD_MOUNTED || (!t->tl_count && !tl_directory())) return 1;
+    scopy(path,TL_DIR "/",sizeof(path)); o=path+slen(path);
+    if (now>=1577836800u && now!=~0u) {
+        if (!(FLAGS&2)) { scopy(o,"rtc_",5); o+=4; }
+        clock_text(o,now);
+        for (;*o;o++) { if (*o==':') *o='-'; else if (*o==' ') *o='_'; }
+    } else {
+        scopy(o,"uptime_",8); o+=7; o=utoa_(o,tick);
+    }
+    suffix=o;
+    int fd=-1;
+    for (int i=0;i<32;i++) {
+        o=suffix;
+        if (i) { *o++='_'; o=utoa_(o,(u32)i); }
+        scopy(o,".jpg",5);
+        /* Skip existing names (including files from previous boots/clock jumps).
+           Exclusive create is also required: never truncate an existing image. */
+        int old=fw_open(path,0,0);
+        if (old>=0) { if (fw_close(old)) return 2; continue; }
+        fd=fw_open(path,O_EXCL_CREATE_WR,0);
+        break;
+    }
+    if (fd<0) return 2;
+    int ok=fw_fwrite(fd,buf,len)==len;
+    if (fw_close(fd)) ok=0;
+    if (!ok) fw_unlink(path);                         /* best effort remove partial file */
+    return ok?0:3;
+}
+
+static __attribute__((noinline)) void timelapse_frame(lite_t *t, const unsigned char *buf, int len)
+{
+    if (!t->tl_s || len<=0 || (u32)len>t->bufsize || t->since_wake<=30) return;
+    u32 tick=fw_tick();
+    long l=fw_irq_off();
+    if (!t->tl_s || t->power_busy || (STOPREQ & (REC_BIT|LONG_BIT)) || AVI_H ||
+        tick-t->tl_last < t->tl_s*1000u) { fw_irq_on(l); return; }
+    t->tl_busy=1; t->tl_last=tick;
+    fw_irq_on(l);
+    int err=tl_save(t,buf,len,tick);
+    if (!sd_flush() || !SD_MOUNTED) err=4;
+    l=fw_irq_off();
+    if (err) { t->tl_s=0; t->tl_error=err; }
+    else if (t->tl_count!=~0u) t->tl_count++;
+    t->tl_busy=0;
+    fw_irq_on(l);
+}
+
+static void timelapse_state(int c,lite_t *t)
+{
+    sends(c,"timelapse: ");
+    if (t->tl_s) { sends(c,"on, every "); sendnum(c,t->tl_s); sends(c," s"); }
+    else sends(c,t->tl_busy?"stopping":"off");
+    sends(c,"; saved "); sendnum(c,t->tl_count); sends(c," JPEGs");
+    if (t->tl_error) sends(c,"; error: SD folder/open/write/flush failed, stopped");
+    sends(c,"\n");
+}
+
+static void timelapse_control(int c,int html,const char *req)
+{
+    lite_t *t=ST;
+    page_begin(c,html);
+    if (prefix(req,"GET /timelapse?interval=")) {
+        const char *p=req+24;
+        u32 n=0; int digits=0;
+        while (*p>='0' && *p<='9' && digits<5) { n=n*10u+(*p++-'0'); digits++; }
+        if (!digits || *p!=' ' || n>86400) sends(c,"timelapse error: interval must be 0..86400 seconds\n");
+        else {
+            long l=fw_irq_off();
+            int ok=!n || (!t->tl_busy && !t->power_busy && !(STOPREQ&(REC_BIT|LONG_BIT)) && !AVI_H && !t->rec_busy && SD_MOUNTED);
+            if (ok) {
+                t->tl_s=n;
+                if (n) { t->tl_last=fw_tick()-n*1000u; t->tl_count=0; t->tl_error=0; }
+            }
+            fw_irq_on(l);
+            sends(c,ok?"timelapse ok\n":"timelapse error: mount SD and stop recording first\n");
+        }
+    } else if (!prefix(req,"GET /timelapse ")) sends(c,"timelapse error: use interval=0..86400\n");
+    timelapse_state(c,t);
+    page_end(c,html);
+}
+
 /* only below /sd, no "..", sane length */
 static int path_ok(const char *p)
 {
@@ -1524,7 +1769,7 @@ static void list_dir(int c, int html, char *path, int depth, int *count, int can
     unsigned char *e;
     int base = slen(path);
     if (!d) { sends(c, "  (cannot open "); sends_esc(c, path); sends(c, ")\n"); return; }
-    while ((e = fw_readdir(d)) != 0) {
+    while (!http_failed(c) && (e = fw_readdir(d)) != 0) {
         const char *nm = (const char *)e + 4;
         int isdir = e[0] == 2;
         if (nm[0] == '.' && (nm[1] == 0 || (nm[1] == '.' && nm[2] == 0))) continue;
@@ -1571,13 +1816,13 @@ static const char UPLOAD_HTML[] =
 static void files_page(int c, int html)
 {
     char *path = (char *)fw_malloc(PATHMAX);
-    int count = 0, canrm = !recording();
+    int count = 0, canrm = !sd_capture_busy();
     page_begin(c, html);
     sends(c, html ? "<b>Index of /sd</b>\n" : "Index of /sd (size path)\n");
     if (!SD_MOUNTED) sends(c, "no SD card mounted\n");
     else if (!path) sends(c, "error: out of memory\n");
     else {
-        if (!canrm) sends(c, "recording is on: delete and upload are disabled until it stops\n");
+        if (!canrm) sends(c, "recording or timelapse is on: delete and upload disabled\n");
         sends(c, "\n");
         scopy(path, "/sd", PATHMAX);
         list_dir(c, html, path, 1, &count, canrm);
@@ -1625,7 +1870,7 @@ static void download(int c, const char *path)
     sends(c, "\r\nContent-Length: "); sends(c, num_);
     sends(c, "\r\nContent-Disposition: attachment; filename=\""); sends(c, base);
     sends(c, "\"\r\nConnection: close\r\n\r\n");
-    left = sz;
+    left = http_flush(c) < 0 ? 0 : sz;            /* headers before direct file bytes */
     while (left > 0) {
         int r = fw_fread(fd, buf, left < FBUF ? left : FBUF);
         if (r <= 0 || sendall(c, buf, r) < 0) break;
@@ -1641,7 +1886,7 @@ static void delete_page(int c, int html, const char *req, char *path)
     page_begin(c, html);
     if (!qparam(req, "f", path, PATHMAX) || !path_ok(path)) sends(c, "delete  error: need f=/sd/... (no \"..\")\n");
     else if (!SD_MOUNTED) sends(c, "delete  error: no SD card mounted\n");
-    else if (recording()) sends(c, "delete  error: recording is on, stop it first\n");
+    else if (sd_capture_busy()) sends(c, "delete  error: recording or timelapse is on, stop it first\n");
     else if (!qval(req, "yes", yes, 8) || !streq(yes, "1")) {
         sends(c, "delete "); sends_esc(c, path); sends(c, " ?\n\n");
         if (html) { sends(c, "<a href=\"/rm?f="); send_url(c, path); sends(c, "&yes=1\">yes, delete</a>   <a href=\"/files\">cancel</a>\n"); }
@@ -1706,7 +1951,7 @@ static void upload(int c, char *req, int n)
     if (!qparam(req, "f", path, PATHMAX) || !path_ok(path)) { upload_reply(c, "upload  error: need f=/sd/NAME (no \"..\")", 0); return; }
     if (len < 0) { upload_reply(c, "upload  error: no Content-Length", 0); return; }
     if (!SD_MOUNTED) { upload_reply(c, "upload  error: no SD card mounted", 0); return; }
-    if (recording()) { upload_reply(c, "upload  error: recording is on, stop it first", 0); return; }
+    if (sd_capture_busy()) { upload_reply(c, "upload  error: recording or timelapse is on, stop it first", 0); return; }
     fd = fw_open(path, 0, 0);
     if (fd >= 0) { fw_close(fd); upload_reply(c, "upload  error: a file with this name exists, delete it first: ", path); return; }
     fd = fw_open(path, O_WR_CREATE_TRUNC, 0);
@@ -1774,6 +2019,7 @@ static void server(void *unused)
         int alen = 16;
         int c = fw_accept(ls, peer, &alen);
         if (c < 0) { fw_delay(100); continue; }
+        http_begin(c);
         set_timeouts(c, 3);
         {   /* Nagle off: the small boundary header of each MJPEG frame went out only after the
                client acked the previous data (delayed ACK, up to 200 ms on Windows): jitter. */
@@ -1787,25 +2033,25 @@ static void server(void *unused)
         }
         int confirmed;
         int n = read_request(c,req,sizeof(req),&confirmed);
-        if (!n) { wipe_secret(req,sizeof(req)); fw_close(c); continue; }
+        if (!n) { wipe_secret(req,sizeof(req)); http_close(c); continue; }
         if (prefix(req,"POST /auth/password ")) {
             auth_change_password(c,req,n,confirmed);
             wipe_secret(req,sizeof(req));
-            fw_close(c);
+            http_close(c);
             continue;
         }
         if (prefix(req, "POST /up?")) {
             upload(c, req, n);
-            fw_close(c);
+            http_close(c);
             continue;
         }
         req[find_hdr_end(req,n)] = 0;
         int html = contains(req, "text/html");
         if (prefix(req,"GET /auth/password ") || prefix(req,"GET /auth/password?")) {
             sends(c,"HTTP/1.0 405 Method Not Allowed\r\nAllow: POST\r\nConnection: close\r\n\r\nUse POST with X-Lite-Confirm: 1\n");
-            fw_close(c); continue;
+            http_close(c); continue;
         }
-        if (auth_route(req)) { auth_control(c,req,html,confirmed); fw_close(c); continue; }
+        if (auth_route(req)) { auth_control(c,req,html,confirmed); http_close(c); continue; }
         int shut = prefix(req,"POST /shutdown "), reboot = prefix(req,"POST /reboot ");
         int clear = prefix(req,"POST /boots/reset ");
         if (shut || reboot || clear) {
@@ -1818,23 +2064,27 @@ static void server(void *unused)
                     sends(c,HDR_TEXT); sends(c,"Boot log and restart counters cleared.\n");
                 } else sends(c,"HTTP/1.0 503 Service Unavailable\r\nConnection: close\r\n\r\nLog not cleared: flash journal unavailable.\n");
             } else { power_request(c,shut); continue; }
-            fw_close(c);
+            http_close(c);
             continue;
         }
         if (prefix(req,"GET /boots ")) {
             page_begin(c,html); diag_status(c,ST,1); page_end(c,html);
-            fw_close(c); continue;
+            http_close(c); continue;
         }
         if (prefix(req,"GET /shutdown") || prefix(req,"GET /reboot") || prefix(req,"GET /boots/reset")) {
             sends(c,"HTTP/1.0 405 Method Not Allowed\r\nAllow: POST\r\nConnection: close\r\n\r\nUse POST with X-Lite-Confirm: 1\n");
-            fw_close(c); continue;
+            http_close(c); continue;
         }
         if (!prefix(req,"GET /")) {
             sends(c,"HTTP/1.0 404 Not Found\r\nConnection: close\r\n\r\n");
-            fw_close(c); continue;
+            http_close(c); continue;
+        }
+        if (prefix(req, "GET /favicon.ico ") || prefix(req, "GET /favicon.ico?")) {
+            sends(c, "HTTP/1.0 204 No Content\r\nConnection: close\r\n\r\n");
+            http_close(c); continue;
         }
         if (prefix(req, "GET /stream")) {
-            if (sends(c, HDR_STREAM) < 0) { fw_close(c); continue; }
+            if (sends(c, HDR_STREAM) < 0 || http_finish(c) < 0) { http_close(c); continue; }
             long l = fw_irq_off();
             int old = PEND;
             PEND = c + 1;                 /* sender thread attaches it */
@@ -1843,7 +2093,7 @@ static void server(void *unused)
             continue;
         }
         if (prefix(req, "GET /snapshot")) {
-            if (c + 1 > 255) { fw_close(c); continue; }
+            if (c + 1 > 255 || http_finish(c) < 0) { http_close(c); continue; }
             long l = fw_irq_off();
             int old = ((u32)STOPREQ & SNAP_MASK) >> 16;
             STOPREQ = (STOPREQ & ~SNAP_MASK) | ((c + 1) << 16);
@@ -1870,8 +2120,8 @@ static void server(void *unused)
             hd[n++] = 'd'; hd[n++] = 'a'; hd[n++] = 't'; hd[n++] = 'a';
             hd[n++] = 0xff; hd[n++] = 0xff; hd[n++] = 0xff; hd[n++] = 0xff;
             if (sends(c, "HTTP/1.0 200 OK\r\nContent-Type: audio/wav\r\nCache-Control: no-cache\r\n"
-                         "Connection: close\r\n\r\n") < 0 || sendall(c, hd, n) < 0 || c + 1 > 255) {
-                fw_close(c); continue;
+                         "Connection: close\r\n\r\n") < 0 || http_finish(c) < 0 || sendall(c, hd, n) < 0 || c + 1 > 255) {
+                http_close(c); continue;
             }
             long l = fw_irq_off();
             if (t) t->aud_ulaw_pend = ul;
@@ -1887,10 +2137,12 @@ static void server(void *unused)
                      "font:14px sans-serif;text-align:center\"><img src=\"/stream\" style=\"max-width:100%\">"
                      "<br><audio src=\"/audio\" controls autoplay></audio>"
                      "<p>press play if audio does not start</p></body>");
-            fw_close(c);
+            http_close(c);
             continue;
         }
-        if (prefix(req, "GET /rec")) {
+        if (prefix(req,"GET /timelapse ") || prefix(req,"GET /timelapse?")) {
+            timelapse_control(c,html,req);
+        } else if (prefix(req, "GET /rec")) {
             page_begin(c, html);
             int on;
             if (qval(req, "on", v1, 8) && !pnum(v1, 0, 1, &on)) sends(c, "rec  error: use on=1 or on=0\n");
@@ -1898,7 +2150,7 @@ static void server(void *unused)
                 rec_set(on);
                 sends(c, "rec = "); sendnum(c, (STOPREQ & REC_BIT) ? 1 : 0);
                 sends(c, ((STOPREQ & REC_BIT) ? 1 : 0) == on ? "  ok\n" : "  error: switch did not change\n");
-                if (on) fw_delay(800);                          /* give the recorder a moment to open */
+                if (on) { http_flush(c); fw_delay(800); }                          /* give the recorder a moment to open */
             }
             sends(c, "rec: "); rec_state(c);
             page_end(c, html);
@@ -1907,12 +2159,12 @@ static void server(void *unused)
             page_begin(c, html);
             if (!ok) {
                 sends(c, "ap  error: need ssid (1..31 chars) and pw (8..31 chars)\n");
-                page_end(c, html); fw_close(c); continue;
+                page_end(c, html); http_close(c); continue;
             }
             sends(c, "ap ssid = "); sends_esc(c, v1);
             sends(c, "  ok, switching now\nconnect to it, then http://192.168.9.252:8080/ (reboot returns to the saved Wi-Fi)\n");
             page_end(c, html);
-            fw_close(c);
+            http_close(c);
             fw_delay(500);
             ap_start(v1, v2);
             continue;
@@ -1940,7 +2192,7 @@ static void server(void *unused)
                 } else sends(c, "  error: could not read the saved record back\n");
                 sends(c, "joining now; the camera leaves this network (find it on the new one)\n");
                 page_end(c, html);
-                fw_close(c);
+                http_close(c);
                 fw_delay(500);
                 host_apply();
                 fw_wifi_join(v1, v2);
@@ -1952,7 +2204,7 @@ static void server(void *unused)
             u32 bits = 0;
             int has_flip = 0, has_night = 0, has_pf = 0, has_reg = 0, has_q = 0, any = 0, reg_r = 0, reg_v = 0;
             page_begin(c, html);
-            if (!t) { sends(c, "set  error: not ready yet\n"); page_end(c, html); fw_close(c); continue; }
+            if (!t) { sends(c, "set  error: not ready yet\n"); page_end(c, html); http_close(c); continue; }
             /* 1) validate + store */
             if (qval(req, "host", v1, 40)) {
                 char rb[33];
@@ -2128,6 +2380,7 @@ static void server(void *unused)
             /* 2) let the capture thread apply, then report with read-backs */
             if (bits) {
                 long l = fw_irq_off(); t->dirty |= bits; fw_irq_on(l);
+                http_flush(c);
                 int applied = wait_applied(t, bits);
                 const char *st = applied ? "  ok (applied)" :
                                  (!t->active ? "  ok (stored; camera idle, applied when it wakes)" :
@@ -2163,7 +2416,7 @@ static void server(void *unused)
                         if (kept) { sendnum(c, t->reg_fail); sends(c, " older stored write(s) failed and were removed"); }
                         sends(c, "\n");
                     }
-                    else if (!req_read(t, ((u32)t->cur_page << 8) | (u32)reg_r)) sends(c, "  ok (applied, read-back timed out)\n");
+                    else if ((http_flush(c), !req_read(t, ((u32)t->cur_page << 8) | (u32)reg_r))) sends(c, "  ok (applied, read-back timed out)\n");
                     else if (t->rd_val < 0) sends(c, "  ok (applied, I2C read-back failed)\n");
                     else {
                         sends(c, "  ok, read back "); sendhex2(c, t->rd_val);
@@ -2207,6 +2460,7 @@ static void server(void *unused)
                 sends(c, "get  error: reg must be 0..255 (decimal or 0x hex)\n");
             } else if (qval(req, "reg", v1, 12)) {
                 sends(c, "reg "); sendhex2(c, r); sends(c, " (page "); sendnum(c, page); sends(c, ") = ");
+                http_flush(c);
                 if (!req_read(t, ((u32)page << 8) | (u32)r)) sends(c, "error: I2C request busy or no answer within 5 s\n");
                 else if (t->rd_val < 0) sends(c, "error: I2C read failed; try again\n");
                 else { sendhex2(c, t->rd_val); sends(c, " ("); sendnum(c, t->rd_val); sends(c, ")  ok\n"); }
@@ -2217,7 +2471,7 @@ static void server(void *unused)
         } else {
             status(c, html);
         }
-        fw_close(c);
+        http_close(c);
     }
 }
 
@@ -2445,7 +2699,7 @@ static void apply_dirty(lite_t *t, u32 d)
 static int needed(lite_t *t)
 {
     u32 r = (u32)STOPREQ;
-    return t->stream || PEND || (r & SNAP_MASK) || (r & REC_BIT) || AVI_H || t->idle_ms == 0 ||
+    return t->stream || PEND || (r & SNAP_MASK) || (r & REC_BIT) || AVI_H || t->idle_ms == 0 || t->tl_s ||
            (t->rd_cmd & RD_PEND) || t->chip_id == -2;
 }
 
@@ -2560,8 +2814,9 @@ static void ledfps(void *unused)
         }
         if (STOPREQ & LONG_BIT) {                   /* long press while recording: close the file */
             int w;
-            long l = fw_irq_off(); t->power_busy=1; STOPREQ = STOPREQ & ~LONG_BIT; fw_irq_on(l);
-            for (w = 0; w < 30 && AVI_H; w++) fw_delay(100);   /* capture thread closes it */
+            long l = fw_irq_off(); t->power_busy=1; t->tl_s=0; STOPREQ = STOPREQ & ~LONG_BIT; fw_irq_on(l);
+            for (w = 0; w < 30 && (AVI_H || t->tl_busy); w++) fw_delay(100);   /* capture thread closes it */
+            if (t->tl_busy) { t->power_busy=0; continue; } /* never cut an unfinished JPEG write */
             sd_flush();                                /* end the open SD write transfer */
             j_event(&t->journal,J_BUTTON,fw_time(0),FLAGS&2);
             fw_btn_long(t->long_btn);                  /* then the original power-off logic */
@@ -2586,11 +2841,30 @@ __attribute__((used, section(".text.init"))) void lite_init(void)
     static const u32 sizes[3] = { 0x10000, 0xC000, 0x8C00 };
     lite_t *t;
     int i;
+    u32 boot_raw = 0, boot_tick = 0, boot_n = 0, boot_start = fw_tick();
+    /* Capture thread entry: native driver/RTOS are up; before Lite buffers/server.
+       Average five valid readings where possible; release the ADC between reads.
+       Avoid starting another measurement after the one-second window; an ongoing
+       native conversion can still take its existing 1000 ms timeout. */
+    for (i = 0; i < 5; i++) {
+        u32 raw;
+        if (i) {
+            if (fw_tick() - boot_start >= 900u) break;
+            fw_delay(100);
+            if (fw_tick() - boot_start >= 1000u) break;
+        }
+        if (lite_temp_read(&raw)) break;
+        if (raw > 0 && raw < 4096) {
+            boot_raw += raw; boot_n++; boot_tick = fw_tick();
+        }
+    }
+    if (boot_n) boot_raw = udivmod(boot_raw + (boot_n >> 1), boot_n, 0);
     fw_bufalloc();                                  /* original 35 KB buffer -> BUF_GLOBAL */
-    PEND = 0; STOPREQ = 0; FLAGS = 0;
+    { long l = fw_irq_off(); PEND = 0; STOPREQ &= ADC_BUSY_BIT; FLAGS = 0; fw_irq_on(l); }
     t = (lite_t *)fw_malloc(sizeof(lite_t));
     if (!t) return;                                 /* no state: hooks fall back to doing nothing */
     zero(t, sizeof(lite_t));
+    t->boot_temp_raw = boot_raw; t->boot_temp_tick = boot_tick; t->boot_temp_n = boot_n;
     t->flip = -1; t->night = -1; t->ppi = 1; t->fps = 1; t->idle_ms = 0; t->chip_id = -2; t->qstep = -1; t->qguard = 3;
     t->mic_gain = -1; t->mic_gain_done = -1; t->mic_rate = 8000; t->mic_rate_cur = 8000;
     t->tslope = TSLOPE_DEF; t->toff = TOFF_DEF; t->segment_s=SEG_DEFAULT;
@@ -2644,8 +2918,25 @@ __attribute__((used, section(".text.getf"))) int lite_getframe(void *buf, int ma
 {
     lite_t *t = ST;
     for (;;) {
-        int n = fw_getframe(buf, t ? (int)t->bufsize : maxlen);
-        if (!t || (!t->kick && !t->bus_reset)) return n;
+        int cap = t ? (int)t->bufsize : maxlen;
+        int n = fw_getframe(buf, cap);
+        if (!t || (!t->kick && !t->bus_reset)) {
+            /* The native encoder writes resolution into unitless JFIF density.
+               JFIF APP0 immediately follows SOI. Set square pixels before any
+               reader sees this private capture buffer. No length change. */
+            unsigned char *b = (unsigned char *)buf;
+            if (n >= 20 && n <= cap && b[0] == 0xff && b[1] == 0xd8 &&
+                b[2] == 0xff && b[3] == 0xe0 &&
+                b[6] == 'J' && b[7] == 'F' && b[8] == 'I' && b[9] == 'F' &&
+                b[10] == 0 && b[13] == 0) {
+                unsigned int app0 = ((unsigned int)b[4] << 8) | b[5];
+                if (app0 >= 16 && app0 <= (unsigned int)(n - 4)) {
+                    b[14] = b[16] = 0;
+                    b[15] = b[17] = 1;
+                }
+            }
+            return n;
+        }
         /* Watchdog woke us out of the (otherwise endless) wait: the encoder stopped delivering.
            Same restart as an idle wake; ddev_open re-runs ejpeg_open, which resets the encoder.
            Also used after a failed sensor access (bus_reset): the restart reopens the I2C driver (cannot guarantee physical bus recovery);
@@ -2771,6 +3062,7 @@ __attribute__((used, section(".text.hook"))) void lite_frame(const unsigned char
         avi_record_frame(t,buf,len,req);
     }
     t->rec_busy = 0;
+    if (t->tl_s) timelapse_frame(t,buf,len);
     if (len > 0 && t->stream && !t->mb_len) {       /* hand this buffer to the sender */
         t->mb_buf = buf;
         t->mb_len = len;
@@ -3038,6 +3330,7 @@ static void lite_long(void *btn)                /* LONG_PRESS_START: stop record
     l = fw_irq_off();
     if (!t->power_busy) {
         t->long_btn = btn;
+        t->tl_s = 0;
         STOPREQ = (STOPREQ & ~REC_BIT) | LONG_BIT;
     }
     fw_irq_on(l);

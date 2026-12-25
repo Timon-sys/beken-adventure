@@ -90,7 +90,7 @@ This still sucked, and I didn't give up here.
 
 ### 7. Lite
 
-By then it made more sense to stop using the vendor's protocol at all. "Lite" keeps the vendor's drivers and RT-Thread, and adds our own small HTTP server in an unused part of the flash. The first version was 1500 bytes and could stream. Version 7.40 is about 82 KB, including the web page.
+By then it made more sense to stop using the vendor's protocol at all. "Lite" keeps the vendor's drivers and RT-Thread, and adds our own small HTTP server in an unused part of the flash. The first version was 1500 bytes and could stream. Version 7.44 is about 73 KB, including the web page.
 
 Not every bug was in the network. Recordings came out as 0-byte files after a reboot because the SD driver never finished its last write. The microphone dropped out while the SD card was busy. A bigger buffer fixed that at 8 kHz, but at higher sample rates it can still lose some audio.
 
@@ -124,7 +124,7 @@ I only had one of the round cases, so I printed two of my own for the other came
 | `mjled` | ours | frame rate counter and the rescue hotspot |
 | cloud, UPnP, port 20190 | vendor | still in the flash, switched off |
 
-The web server has `/stream` (about 7 fps), `/snapshot`, `/audio`, `/live` for both together, SD recording and a file browser, camera settings and a status page. It serves one video stream at a time.
+The web server has `/stream` (about 7 fps), `/snapshot`, `/audio`, `/live` for both together, SD recording, timelapse and a file browser, camera settings and a status page. It serves one video stream at a time.
 
 ### The web page
 
@@ -148,7 +148,12 @@ The big ones are in the story above. These are the smaller ones:
 | Recordings were 0 bytes after a reboot. Very space saving. | Lite finishes the last write before it reboots or shuts down. |
 | One failed write to the image sensor during setup, and the whole chip rebooted. | It stops the sensor setup and stays on, so you can still look at what went wrong. |
 | The JPEG encoder sometimes got stuck, and the picture with it. | A watchdog notices after 5 seconds and goes back to the default quality. If there's still no picture after 15, it turns the camera part off and on again. Classic. |
+| Asking for the temperature too often froze it, and the battery reading with it. They share one ADC, and the vendor code sometimes forgot to close it. | They take turns, and the ADC gets closed. |
+| Our own web page got slow, because the camera sent it in about 225 tiny pieces. | It sends about 9 bigger ones, and the page is there almost instantly. |
+| Videos made from the camera's pictures looked stretched. The JPEG header had the resolution in the field for the pixel shape. | It says square pixels now. |
 | The console never shut up. | Silence. You can turn the talking back on if you miss it. |
+
+The full list, version by version, is in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## What talks where
 
@@ -174,7 +179,7 @@ A 7-minute capture of one camera showed only DHCP and a single time request to t
 
 | Path | |
 |---|---|
-| [`patches/`](patches) | Lite v7.40: the script that patches your dump, the list of all patches and our compiled code |
+| [`patches/`](patches) | Lite v7.44: the script that patches your dump, the list of all patches and our compiled code |
 | [`patches/src/`](patches/src) | the C source of that code |
 | [`scripts/dump_flash.py`](scripts/dump_flash.py) | the slow way to read the flash, through the shell |
 | [`scripts/sh.py`](scripts/sh.py) | sends one command to the camera's shell |
@@ -186,6 +191,7 @@ A 7-minute capture of one camera showed only DHCP and a single time request to t
 | [`receiver/`](receiver) | the local pprpc client we built before replacing the firmware, as far as it got |
 | [`CONSOLE.md`](CONSOLE.md) | boot log, the full `help` list and the output of some commands |
 | [`GC0329.md`](GC0329.md) | sensor registers we tried out |
+| [`CHANGELOG.md`](CHANGELOG.md) | what changed in each version of Lite |
 
 The flashing scripts are for Windows (they beep) and default to my serial ports, so check those first.
 
@@ -207,7 +213,7 @@ This only works if your camera has exactly the same firmware as mine (`10.12.16.
    ```
    python patches/build_lite.py my_cam_full.bin my_cam
    ```
-6. Flash all 46 sectors. `my_cam/flash_commands.txt` has one command per sector, `multiflash.py` takes the same list, and the jig does it in one go:
+6. Flash all 49 sectors. `my_cam/flash_commands.txt` has one command per sector, `multiflash.py` takes the same list, and the jig does it in one go:
    ```
    python scripts/jig/jig.py put my_cam/sectors
    python scripts/jig/jig.py flash
@@ -216,6 +222,8 @@ This only works if your camera has exactly the same firmware as mine (`10.12.16.
    - **Without a cable:** double click the button on the back. The camera opens its rescue hotspot, called `LLM_...`, with the password `12345678`. Connect to it, open `http://192.168.9.252:8080/`, log in with the details from `my_cam/LOGIN.txt`, enter your Wi-Fi and press "save + join".
    - **From the serial shell:** `wifi w0 join <name> <password>`
 8. Open `http://<camera-ip>:8080/`. Your router can tell you the camera's IP.
+
+If you already have an older Lite on your camera, do steps 5 and 6 again with your original dump and a new folder. Your Wi-Fi and settings stay. If you changed the password in the browser, that one stays too, otherwise the one in the new `LOGIN.txt` applies.
 
 Your original sectors are in `my_cam/restore/` in case you want to go back. To rebuild the C code, install `ziglang==0.14.1` and `pyelftools` and run `patches/src/compile.py`. That version gives exactly the binary in this repo.
 
