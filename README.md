@@ -22,6 +22,7 @@ There is no ready-made firmware image in this repo, because it would contain the
 | System | RT-Thread 3.1.0 with its `msh` shell on the serial port |
 | Sensor | GalaxyCore GC0329, 640x480 |
 | Extras | microphone, microSD slot, one button, blue LED |
+| Power when off | about 8 µA, measured at the B+ and B- battery pads |
 | Vendor cloud | "XC Things" |
 
 <img src="images/open.jpg" height="260" alt="The camera without its case"> <img src="images/pinout.jpg" height="260" alt="Board with the UART, CEN and SPI pads labelled">
@@ -144,6 +145,15 @@ These are the pages behind the links:
 
 The Wi-Fi names, addresses and the camera ID in these pictures are made up. The real pages show yours, and the scan shows your neighbours' too, so cover them before you post a screenshot.
 
+### The sensor panel
+
+The web page only has the most important camera settings. For everything else there's [`scripts/sensorpanel.js`](scripts/sensorpanel.js), a panel with the live picture and sliders for exposure, white balance and colours. Open the camera's web page, press F12, paste the file into the console and press Enter.
+
+- The camera has auto exposure. The `fps` presets only limit how long it may expose. If the sky is too white, lower "auto target".
+- In manual mode, one picture can be exposed for up to 1.63 seconds.
+- The settings are gone after a reboot. "save" and "load" keep them in your browser.
+- Too many changes in a short time can jam the connection to the sensor. My first version did that. The picture kept running, but no setting worked until I unplugged the camera. This version sends much less and stops at the first error. If it still happens, disconnect USB and the battery.
+
 ## Things we fixed on the way
 
 The big ones are in the story above. These are the smaller ones:
@@ -196,6 +206,7 @@ A 7-minute capture of one camera showed only DHCP and a single time request to t
 | [`scripts/multiflash.py`](scripts/multiflash.py) | flashes sector by sector and beeps when it's time to tap CEN |
 | [`scripts/jig/`](scripts/jig) | firmware for the ESP32 jig and its PC tool |
 | [`scripts/camview.py`](scripts/camview.py) | viewer that keeps picture and sound in sync |
+| [`scripts/sensorpanel.js`](scripts/sensorpanel.js) | sliders for the image sensor, paste it into the browser console |
 | [`scripts/streamwatch.js`](scripts/streamwatch.js) | counts hiccups in the stream, paste it into the browser console |
 | [`patches/check_dump.py`](patches/check_dump.py) | tells you whether your camera has the same firmware as mine |
 | [`receiver/`](receiver) | the local pprpc client we built before replacing the firmware, as far as it got |
